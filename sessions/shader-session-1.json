@@ -1,20 +1,29 @@
 
 {
   "sessionId": "1",
-  "shaderCode": "vec3 a=vec3(1,0,0),q,p=u_cameraPosition;vec2 centered_uv=FC.xy*2.-r;float rollAngle=u_cameraRoll;mat2 rollMat=mat2(cos(rollAngle),-sin(rollAngle),sin(rollAngle),cos(rollAngle));centered_uv=rollMat*centered_uv;vec3 v=vec3(centered_uv/slider_zoom,r.y);v=rotate3D(u_cameraRotation.y,a.yxy)*v;vec3 camRight=normalize(cross(a.yxy,v));v=rotate3D(slider_cameraXRotation+u_cameraRotation.x,camRight)*v;vec3 rd=normalize(v);for(float d,i,l;l++<slider_maxIterations;p-=rd*d)for(q=p,d=-q.y,i=58.;i>.05;i*=slider_fractalScale)d=max(d,min(min(q=i*.9-abs(mod(rotate3D(slider_fractalRotation + sin(t*1.+q.y*5.)*slider_fractalPulseStrength,a.zxz)*q,i+i)-i),q.y).x,q.z)),l>1e2?(d+=1e-5,v/=v,o):(o.rgb+=max(5e-4-d*d,0.)*(vec3(1.)+vec3(sin(l*.1+t),cos(l*.15+t),sin(l*.2+t))*slider_colorEffectStrength),o);o*=log(7.-p.y)*.1;o.rgb*=slider_brightness;vec3 sunDir=normalize(vec3(0.,slider_sunElevation,1.));float sunDot=max(0.,dot(rd,sunDir));vec3 sky=mix(vec3(1.0,0.3,0.1),vec3(0.05,0.2,0.5),clamp(rd.y*.8+.2,0.,1.));sky+=vec3(1.0,0.7,0.3)*pow(sunDot,8.)*2.0;float dist=length(u_cameraPosition-p);float fog=1.-exp(-dist*slider_atmosphereDensity*.01);o.rgb=mix(o.rgb,sky*slider_brightness,fog);o.rgb+=vec3(1.0,0.9,0.5)*smoothstep(.995,1.,sunDot)*10.*slider_brightness*smoothstep(50.,500.,dist);",
+  "shaderCode": "vec3 a=vec3(1.0,0.0,0.0);vec2 centered_uv=FC.xy*2.0-r;float rc=cos(u_cameraRoll),rs=sin(u_cameraRoll);centered_uv=mat2(rc,-rs,rs,rc)*centered_uv;vec3 v=vec3(centered_uv/max(slider_zoom,0.2),r.y);v=rotate3D(u_cameraRotation.y,a.yxy)*v;vec3 camRight=normalize(cross(a.yxy,v));v=rotate3D(slider_cameraXRotation+u_cameraRotation.x,camRight)*v;vec3 rd=normalize(v);float cell=6.0,halfCell=3.0,floorY=3.2,bevel=0.07;float fScale=slider_fractalScale,fRot=slider_fractalRotation,fPulse=slider_fractalPulseStrength,gap=slider_buildingGap;float maxHW=max(0.55,(cell-gap)*0.5);float maxSteps=max(slider_maxIterations,10.0);float maxDist=115.0;vec3 p=u_cameraPosition;float totalDist=0.0,dSurface=100.0,hitFloorFlag=0.0,hitPortalEdge=99.0,hitH1=0.0,hitH2=0.0,hitHeight=0.0,hitPortalY=0.0,edgeGlowAcc=0.0,hit=0.0;vec2 hitCellId=vec2(0.0),hitLocalXZ=vec2(0.0);for(int stepIdx=0;stepIdx<240;stepIdx++){if(float(stepIdx)>=maxSteps)break;vec2 id=floor(p.xz/cell);vec2 localXZ=p.xz-(id+0.5)*cell;float dCellEdge=min(halfCell-abs(localXZ.x),halfCell-abs(localXZ.y))+0.05;vec3 hp1=fract(vec3(id.x,id.y,id.x)*0.1031);hp1+=dot(hp1,hp1.yzx+33.33);float h1=fract((hp1.x+hp1.y)*hp1.z);vec3 hp2=fract(vec3(id.x+17.0,id.y-29.0,id.x+17.0)*0.1031);hp2+=dot(hp2,hp2.yzx+33.33);float h2=fract((hp2.x+hp2.y)*hp2.z);float rotMod=sin(fRot*1.4+id.x*0.75-id.y*0.55+t*0.6*fPulse);float scaleBias=(fScale-0.37)*1.4;float hwX=clamp(maxHW*(0.80+0.20*h2+0.03*rotMod),0.48,maxHW);float hwZ=clamp(maxHW*(0.80+0.20*(1.0-h2)-0.03*rotMod),0.48,maxHW);float height=2.6+pow(max(h1,0.0001),0.85)*5.6+scaleBias*1.4;if(abs(id.y)<=1.0&&(id.x==-1.0||id.x==0.0))height=max(height,4.9);height=max(1.8,height);float midY=floorY-height*0.5;vec3 qB=abs(vec3(localXZ.x,p.y-midY,localXZ.y))-(vec3(hwX,height*0.5,hwZ)-bevel);float dTower=length(max(qB,0.0))+min(max(qB.x,max(qB.y,qB.z)),0.0)-bevel;float podH=min(1.05+h2*0.35,height*0.45);float podR=bevel*0.8;vec3 qP=abs(vec3(localXZ.x,p.y-(floorY-podH*0.5),localXZ.y))-(vec3(min(maxHW,hwX+0.12),podH*0.5,min(maxHW,hwZ+0.12))-podR);float dPod=length(max(qP,0.0))+min(max(qP.x,max(qP.y,qP.z)),0.0)-podR;dTower=min(dTower,dPod);if(height>4.9){float crownH=0.65+h2*0.9;float crownMidY=floorY-height-crownH*0.5+0.04;float cR=bevel*0.7;vec3 qC=abs(vec3(localXZ.x,p.y-crownMidY,localXZ.y))-(vec3(hwX*0.68,crownH*0.5,hwZ*0.68)-cR);float dCrown=length(max(qC,0.0))+min(max(qC.x,max(qC.y,qC.z)),0.0)-cR;dTower=min(dTower,dCrown);if(height>6.5){float topH=0.45+h1*0.45;float topMidY=floorY-height-crownH-topH*0.5+0.06;float tR=bevel*0.5;vec3 qT=abs(vec3(localXZ.x,p.y-topMidY,localXZ.y))-(vec3(hwX*0.34,topH*0.5,hwZ*0.34)-tR);float dTop=length(max(qT,0.0))+min(max(qT.x,max(qT.y,qT.z)),0.0)-tR;dTower=min(dTower,dTop);}}if(height>5.7){float notchY=floorY-height*0.68;vec3 qN=abs(vec3(localXZ.x,p.y-notchY,localXZ.y))-vec3(hwX+0.2,0.22,hwZ+0.2);float dNotch=length(max(qN,0.0))+min(max(qN.x,max(qN.y,qN.z)),0.0);vec3 qK=abs(vec3(localXZ.x,p.y-notchY,localXZ.y))-(vec3(hwX*0.42,0.28,hwZ*0.42)-0.04);float dCore=length(max(qK,0.0))+min(max(qK.x,max(qK.y,qK.z)),0.0)-0.04;dTower=min(max(dTower,-(dNotch-0.03)),dCore);}float pEdge=99.0;float portalY=-1.35+(h2-0.5)*0.85;if(height>4.35){float portalHalfH=0.58+0.14*h1;float portalHalfW=max(0.45,min(hwX,hwZ)*0.48);bool alongX=mod(abs(id.x+id.y),2.0)<0.5;vec3 pSize=alongX?vec3(hwX+0.6,portalHalfH,portalHalfW):vec3(portalHalfW,portalHalfH,hwZ+0.6);vec3 qPr=abs(vec3(localXZ.x,p.y-portalY,localXZ.y))-pSize;float dPortal=length(max(qPr,0.0))+min(max(qPr.x,max(qPr.y,qPr.z)),0.0);pEdge=abs(dPortal-0.05);dTower=max(dTower,-(dPortal-0.05));}float dFloor=floorY-p.y;dSurface=min(dFloor,dTower);if(dTower<0.14&&pEdge<0.20){edgeGlowAcc+=(0.14-max(dTower,0.0))*0.055*exp(-totalDist*0.032);}if(dSurface<0.005){hit=1.0;hitFloorFlag=(dFloor<dTower)?1.0:0.0;hitPortalEdge=pEdge;hitH1=h1;hitH2=h2;hitHeight=height;hitCellId=id;hitLocalXZ=localXZ;hitPortalY=portalY;break;}float stepD=min(dSurface,dCellEdge);p-=rd*stepD;totalDist+=stepD;if(totalDist>maxDist)break;}vec3 sunDir=normalize(vec3(0.0,slider_sunElevation,1.0));float sunDot=max(0.0,dot(rd,sunDir));float skyGrad=clamp(rd.y*0.95+0.18,0.0,1.0);vec3 sky=mix(vec3(1.0,0.42,0.18),vec3(0.08,0.18,0.40),smoothstep(0.0,0.68,skyGrad));sky=mix(sky,vec3(0.025,0.055,0.16),smoothstep(0.55,1.0,skyGrad));sky+=vec3(1.0,0.72,0.36)*pow(max(sunDot,0.0001),9.0)*1.1;sky+=vec3(1.0,0.92,0.70)*smoothstep(0.9965,0.9994,sunDot)*2.2;vec3 col=sky;if(hit>0.5){vec3 n=vec3(0.0,-1.0,0.0);float ao=1.0;if(hitFloorFlag<0.5){vec3 nSum=vec3(0.0);float eps=0.006;for(int evalK=0;evalK<7;evalK++){vec3 sp=p;float aoDist=0.0;if(evalK==0)sp+=vec3(eps,-eps,-eps);else if(evalK==1)sp+=vec3(-eps,-eps,eps);else if(evalK==2)sp+=vec3(-eps,eps,-eps);else if(evalK==3)sp+=vec3(eps,eps,eps);else{if(evalK==4){n=nSum/max(length(nSum),1e-6);aoDist=0.10;}else if(evalK==5)aoDist=0.26;else aoDist=0.52;sp=p+n*aoDist;}vec2 sid=floor(sp.xz/cell);vec2 slXZ=sp.xz-(sid+0.5)*cell;vec3 shp1=fract(vec3(sid.x,sid.y,sid.x)*0.1031);shp1+=dot(shp1,shp1.yzx+33.33);float sh1=fract((shp1.x+shp1.y)*shp1.z);vec3 shp2=fract(vec3(sid.x+17.0,sid.y-29.0,sid.x+17.0)*0.1031);shp2+=dot(shp2,shp2.yzx+33.33);float sh2=fract((shp2.x+shp2.y)*shp2.z);float sRotMod=sin(fRot*1.4+sid.x*0.75-sid.y*0.55+t*0.6*fPulse);float sScaleBias=(fScale-0.37)*1.4;float shwX=clamp(maxHW*(0.80+0.20*sh2+0.03*sRotMod),0.48,maxHW);float shwZ=clamp(maxHW*(0.80+0.20*(1.0-sh2)-0.03*sRotMod),0.48,maxHW);float sh=2.6+pow(max(sh1,0.0001),0.85)*5.6+sScaleBias*1.4;if(abs(sid.y)<=1.0&&(sid.x==-1.0||sid.x==0.0))sh=max(sh,4.9);sh=max(1.8,sh);float smidY=floorY-sh*0.5;vec3 sqB=abs(vec3(slXZ.x,sp.y-smidY,slXZ.y))-(vec3(shwX,sh*0.5,shwZ)-bevel);float sdT=length(max(sqB,0.0))+min(max(sqB.x,max(sqB.y,sqB.z)),0.0)-bevel;float spodH=min(1.05+sh2*0.35,sh*0.45);float spodR=bevel*0.8;vec3 sqP=abs(vec3(slXZ.x,sp.y-(floorY-spodH*0.5),slXZ.y))-(vec3(min(maxHW,shwX+0.12),spodH*0.5,min(maxHW,shwZ+0.12))-spodR);float sdP=length(max(sqP,0.0))+min(max(sqP.x,max(sqP.y,sqP.z)),0.0)-spodR;sdT=min(sdT,sdP);if(sh>4.9){float scH=0.65+sh2*0.9;float scMY=floorY-sh-scH*0.5+0.04;float scR=bevel*0.7;vec3 sqC=abs(vec3(slXZ.x,sp.y-scMY,slXZ.y))-(vec3(shwX*0.68,scH*0.5,shwZ*0.68)-scR);float sdC=length(max(sqC,0.0))+min(max(sqC.x,max(sqC.y,sqC.z)),0.0)-scR;sdT=min(sdT,sdC);if(sh>6.5){float stH=0.45+sh1*0.45;float stMY=floorY-sh-scH-stH*0.5+0.06;float stR=bevel*0.5;vec3 sqT=abs(vec3(slXZ.x,sp.y-stMY,slXZ.y))-(vec3(shwX*0.34,stH*0.5,shwZ*0.34)-stR);float sdTop=length(max(sqT,0.0))+min(max(sqT.x,max(sqT.y,sqT.z)),0.0)-stR;sdT=min(sdT,sdTop);}}if(sh>5.7){float snY=floorY-sh*0.68;vec3 sqN=abs(vec3(slXZ.x,sp.y-snY,slXZ.y))-vec3(shwX+0.2,0.22,shwZ+0.2);float sdN=length(max(sqN,0.0))+min(max(sqN.x,max(sqN.y,sqN.z)),0.0);vec3 sqK=abs(vec3(slXZ.x,sp.y-snY,slXZ.y))-(vec3(shwX*0.42,0.28,shwZ*0.42)-0.04);float sdK=length(max(sqK,0.0))+min(max(sqK.x,max(sqK.y,sqK.z)),0.0)-0.04;sdT=min(max(sdT,-(sdN-0.03)),sdK);}if(sh>4.35){float sPortalY=-1.35+(sh2-0.5)*0.85;float sPH=0.58+0.14*sh1;float sPW=max(0.45,min(shwX,shwZ)*0.48);bool sAlongX=mod(abs(sid.x+sid.y),2.0)<0.5;vec3 sPS=sAlongX?vec3(shwX+0.6,sPH,sPW):vec3(sPW,sPH,shwZ+0.6);vec3 sqPr=abs(vec3(slXZ.x,sp.y-sPortalY,slXZ.y))-sPS;float sdPr=length(max(sqPr,0.0))+min(max(sqPr.x,max(sqPr.y,sqPr.z)),0.0);sdT=max(sdT,-(sdPr-0.05));}float sd=min(floorY-sp.y,sdT);if(evalK==0)nSum+=vec3(1.0,-1.0,-1.0)*sd;else if(evalK==1)nSum+=vec3(-1.0,-1.0,1.0)*sd;else if(evalK==2)nSum+=vec3(-1.0,1.0,-1.0)*sd;else if(evalK==3)nSum+=vec3(1.0,1.0,1.0)*sd;else ao-=max(aoDist-sd,0.0)*(evalK==4?1.8:evalK==5?0.85:0.42);}ao=clamp(ao,0.22,1.0);}vec3 keyDir=normalize(vec3(0.55,-0.50-slider_sunElevation*0.4,0.62));vec3 rimDir=normalize(vec3(0.0,-max(slider_sunElevation,0.12),-1.0));float diff=max(dot(n,keyDir),0.0);float skyFill=clamp(0.5-0.5*n.y,0.0,1.0);float fres=pow(max(1.0-max(dot(n,rd),0.0),0.0),3.0);float backRim=max(dot(n,rimDir),0.0)*fres;float detailFade=1.0-smoothstep(12.0,65.0,totalDist);vec3 accentCol=mix(vec3(0.28,0.82,1.0),vec3(1.0,0.66,0.28),hitH2);vec3 dynTint=vec3(0.75)+0.25*vec3(sin(fRot*2.0+hitH1*6.28+t*0.25),cos(fRot*2.0+hitH2*6.28+t*0.2),sin(fRot+t*0.3));accentCol=mix(accentCol,accentCol*dynTint*1.25,clamp(slider_colorEffectStrength*0.35,0.0,0.8));if(hitFloorFlag>0.5){vec2 grid=abs(fract(p.xz/cell+0.5)-0.5)*cell;float laneLine=1.0-smoothstep(0.015,0.10,min(grid.x,grid.y));vec2 subGrid=abs(fract(p.xz/1.2)-0.5);float tile=(1.0-smoothstep(0.01,0.045,min(subGrid.x,subGrid.y)))*detailFade;vec3 baseFloor=vec3(0.035,0.045,0.072);vec3 floorRefl=mix(vec3(0.12,0.18,0.30),vec3(0.85,0.42,0.20),pow(max(sunDot,0.0001),3.0))*0.42;col=baseFloor+floorRefl*0.65;col+=vec3(0.22,0.68,0.92)*laneLine*0.55*(0.4+0.6*clamp(slider_colorEffectStrength,0.0,2.0));col+=vec3(0.12,0.24,0.38)*tile*0.35;}else{vec3 slateBase=mix(vec3(0.075,0.095,0.135),vec3(0.11,0.125,0.165),hitH1);float isWall=1.0-smoothstep(0.22,0.65,abs(n.y));float isRoof=1.0-smoothstep(-0.80,-0.35,n.y);vec3 lit=slateBase*(0.30+0.88*diff)*vec3(1.0,0.86,0.72);lit+=slateBase*skyFill*vec3(0.32,0.52,0.85)*1.15;lit+=vec3(1.0,0.68,0.38)*backRim*0.95;lit+=mix(vec3(0.18,0.30,0.52),vec3(1.0,0.56,0.30),0.45)*fres*0.42;lit*=ao;vec2 wUV=abs(n.x)>0.5?vec2(hitLocalXZ.y,p.y):vec2(hitLocalXZ.x,p.y);float floorBand=1.0-smoothstep(0.02,0.08,abs(fract(wUV.y/0.44)-0.5));float colBand=1.0-smoothstep(0.025,0.10,abs(fract(wUV.x/0.38)-0.5));vec2 wCell=floor(vec2(wUV.x/0.38,wUV.y/0.44));vec3 wh=fract(vec3(wCell.x+hitCellId.x*7.0,wCell.y+hitCellId.y*13.0,wCell.x*0.5)*0.1031);wh+=dot(wh,wh.yzx+33.33);float wRand=fract((wh.x+wh.y)*wh.z);float winMask=(1.0-floorBand)*(1.0-colBand)*isWall*detailFade;float winOn=smoothstep(0.58,0.66,wRand)*smoothstep(0.15,0.35,floorY-p.y);vec3 winCol=mix(vec3(1.0,0.72,0.36),vec3(0.36,0.84,1.0),step(0.62,fract(wRand*13.7)));lit+=winCol*winMask*winOn*0.62*(0.35+0.55*clamp(slider_colorEffectStrength,0.0,2.5));lit+=slateBase*0.45*floorBand*isWall*detailFade;lit+=vec3(0.14,0.22,0.36)*isRoof*0.5;float portalTrim=(1.0-smoothstep(0.015,0.15,hitPortalEdge))*(1.0-smoothstep(0.0,0.2,abs(p.y-hitPortalY)-0.78));lit+=accentCol*portalTrim*1.15*(0.4+0.6*clamp(slider_colorEffectStrength,0.0,2.0));float roofEdge=isRoof*(1.0-smoothstep(0.0,0.06,abs(p.y-(floorY-hitHeight))));lit+=accentCol*roofEdge*0.25;col=lit;}float fog=1.0-exp(-totalDist*slider_atmosphereDensity*0.016);col=mix(col,sky,clamp(fog,0.0,1.0));}col+=mix(vec3(0.22,0.78,1.0),vec3(1.0,0.62,0.26),0.35)*edgeGlowAcc*clamp(slider_colorEffectStrength,0.2,2.5);col*=slider_brightness*0.85;col=col/(1.0+col*0.22);col*=mix(0.86,1.0,1.0-smoothstep(0.30,1.4,length((FC.xy/r)-0.5)));o=vec4(clamp(col,0.0,1.0),1.0);",
   "sliders": [
     {
       "name": "Zoom Level",
       "description": "Adjusts the overall zoom level of the scene. Lower values zoom in, higher values zoom out.",
       "variableName": "slider_zoom",
-      "min": 0,
+      "min": 0.5,
       "max": 5,
       "step": 0.05,
       "defaultValue": 2.75
     },
     {
+      "name": "Building Gap",
+      "description": "Controls the width of the passable gaps and alleyways between surrounding buildings.",
+      "variableName": "slider_buildingGap",
+      "min": 0.9,
+      "max": 3.2,
+      "step": 0.05,
+      "defaultValue": 1.85
+    },
+    {
       "name": "Fractal Scale",
-      "description": "Controls the self-similarity scaling factor of the fractal iterations. A smaller value makes the fractal zoom in more with each step.",
+      "description": "Adjusts the skyline height modulation across the surrounding towers.",
       "variableName": "slider_fractalScale",
       "min": 0,
       "max": 0.6,
@@ -44,58 +53,59 @@
       "description": "Adjusts the overall brightness of the scene.",
       "variableName": "slider_brightness",
       "min": 0,
-      "max": 5,
-      "step": 0.01,
-      "defaultValue": 3.51
+      "max": 4,
+      "step": 0.05,
+      "defaultValue": 1.35
     },
     {
       "name": "Color Dynamic Strength",
-      "description": "Adjusts the intensity of the dynamic color effect based on raymarching iteration count and time.",
+      "description": "Adjusts the intensity of the window lights and glowing gap accents.",
       "variableName": "slider_colorEffectStrength",
       "min": 0,
-      "max": 5,
+      "max": 4,
       "step": 0.05,
-      "defaultValue": 1.9
+      "defaultValue": 1.4
     },
     {
       "name": "Fractal Pulse Strength",
-      "description": "Controls the amplitude of the time-varying twist applied to the fractal's internal geometry along the Y-axis. Higher values result in a more intense pulsating and stretching effect.",
+      "description": "Controls the amplitude of the subtle time-varying ripple across tower widths and setbacks.",
       "variableName": "slider_fractalPulseStrength",
       "min": 0,
-      "max": 1,
-      "step": 0.01,
+      "max": 2,
+      "step": 0.05,
       "defaultValue": 0
     },
     {
       "name": "Atmosphere Density",
-      "description": "Controls the thickness of the distance fog, blending distant structures into the sunset sky color.",
+      "description": "Controls the thickness of the distance fog, blending distant buildings into the sunset sky.",
       "variableName": "slider_atmosphereDensity",
       "min": 0,
-      "max": 10,
+      "max": 6,
       "step": 0.1,
-      "defaultValue": 0.08
+      "defaultValue": 1.6
     },
     {
       "name": "Sun Elevation",
-      "description": "Controls the height of the sun in the sky, changing the atmosphere from day to sunset to night.",
+      "description": "Controls the height of the sun in the sky, changing the atmosphere from golden hour to twilight.",
       "variableName": "slider_sunElevation",
       "min": -0.2,
       "max": 1,
       "step": 0.01,
-      "defaultValue": 0.15
+      "defaultValue": 0.16
     }
   ],
   "uniforms": {
     "slider_cameraXRotation": 0,
-    "slider_zoom": 3.95,
+    "slider_zoom": 2.75,
+    "slider_buildingGap": 1.85,
     "slider_fractalScale": 0.37,
     "slider_fractalRotation": 1.09,
-    "slider_brightness": 4.25,
+    "slider_brightness": 1.35,
     "slider_maxIterations": 115,
-    "slider_colorEffectStrength": 1.9,
+    "slider_colorEffectStrength": 1.4,
     "slider_fractalPulseStrength": 0,
-    "slider_atmosphereDensity": 0.08,
-    "slider_sunElevation": 0.15
+    "slider_atmosphereDensity": 1.6,
+    "slider_sunElevation": 0.16
   },
   "cameraControlsEnabled": true,
   "terraformConfig": {
@@ -300,6 +310,6 @@
   "isHdEnabled": false,
   "isFpsEnabled": false,
   "isHudEnabled": true,
-  "collisionThresholdRed": 0.002,
-  "collisionThresholdYellow": 0.02
+  "collisionThresholdRed": 0.08,
+  "collisionThresholdYellow": 0.35
 }

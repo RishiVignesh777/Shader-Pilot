@@ -54,60 +54,113 @@ const stringifyHash = (params: Record<string, string>): string => {
 // --- Optimized Math Helpers for JS Raymarching ---
 // Using typed arrays and strictly avoiding new object creation in loops.
 
-const temp_q = new Float32Array(3);
-const temp_q_rot = new Float32Array(3);
+const fractJS = (x: number) => x - Math.floor(x);
+
+const hash12JS = (ix: number, iz: number) => {
+    let x = fractJS(ix * 0.1031);
+    let y = fractJS(iz * 0.1031);
+    let z = fractJS(ix * 0.1031);
+    const d = x * (y + 33.33) + y * (z + 33.33) + z * (x + 33.33);
+    x += d; y += d; z += d;
+    return fractJS((x + y) * z);
+};
+
+const sdBox3JS = (px: number, py: number, pz: number, bx: number, by: number, bz: number) => {
+    const qx = Math.abs(px) - bx;
+    const qy = Math.abs(py) - by;
+    const qz = Math.abs(pz) - bz;
+    const ox = qx > 0 ? qx : 0;
+    const oy = qy > 0 ? qy : 0;
+    const oz = qz > 0 ? qz : 0;
+    return Math.sqrt(ox * ox + oy * oy + oz * oz) + Math.min(Math.max(qx, qy, qz), 0.0);
+};
+
+const sdRoundBox3JS = (px: number, py: number, pz: number, bx: number, by: number, bz: number, r: number) => {
+    return sdBox3JS(px, py, pz, bx - r, by - r, bz - r) - r;
+};
 
 const getPlanet1Distance = (p_vec: number[] | Float32Array, uniforms: any, t: number) => {
-    const scale = uniforms['slider_fractalScale'] ?? 0.37;
-    const rot = uniforms['slider_fractalRotation'] ?? 1.09;
-    const pulse = uniforms['slider_fractalPulseStrength'] ?? 0.0;
+    const fScale = uniforms['slider_fractalScale'] ?? 0.37;
+    const fRot = uniforms['slider_fractalRotation'] ?? 1.09;
+    const fPulse = uniforms['slider_fractalPulseStrength'] ?? 0.0;
+    const gap = uniforms['slider_buildingGap'] ?? 1.85;
 
-    // Copy p_vec to temp_q to avoid allocations
-    temp_q[0] = p_vec[0];
-    temp_q[1] = p_vec[1];
-    temp_q[2] = p_vec[2];
+    const px = p_vec[0];
+    const py = p_vec[1];
+    const pz = p_vec[2];
 
-    let d = -temp_q[1];
-    let i = 58.0;
+    const cell = 6.0;
+    const floorY = 3.2;
 
-    while (i > 0.05) {
-        const angle = rot + Math.sin(t * 1.0 + temp_q[1] * 5.0) * pulse;
-        
-        // Inline rotate3D_Y to avoid function call overhead and allocations
-        const c = Math.cos(angle);
-        const s = Math.sin(angle);
-        // q_rotated = rotate3D_Y(angle, temp_q);
-        temp_q_rot[0] = temp_q[0] * c + temp_q[2] * s;
-        temp_q_rot[1] = temp_q[1];
-        temp_q_rot[2] = -temp_q[0] * s + temp_q[2] * c;
-        
-        // Inline mod, fold, and abs logic
-        const two_i = i + i;
-        // q_mod = mod(q_rotated, i + i) -> ((v % y) + y) % y
-        let qx = ((temp_q_rot[0] % two_i) + two_i) % two_i;
-        let qy = ((temp_q_rot[1] % two_i) + two_i) % two_i;
-        let qz = ((temp_q_rot[2] % two_i) + two_i) % two_i;
+    const ix = Math.floor(px / cell);
+    const iz = Math.floor(pz / cell);
+    const cx = px - (ix + 0.5) * cell;
+    const cz = pz - (iz + 0.5) * cell;
 
-        // q_fold = q_mod - i
-        qx -= i;
-        qy -= i;
-        qz -= i;
+    const h1 = hash12JS(ix, iz);
+    const h2 = hash12JS(ix + 17.0, iz - 29.0);
 
-        // abs_vec(q_fold)
-        qx = Math.abs(qx);
-        qy = Math.abs(qy);
-        qz = Math.abs(qz);
+    const rotMod = Math.sin(fRot * 1.4 + ix * 0.75 - iz * 0.55 + t * 0.6 * fPulse);
+    const scaleBias = (fScale - 0.37) * 1.4;
 
-        // q = (i * 0.9) - abs_fold
-        const i9 = i * 0.9;
-        temp_q[0] = i9 - qx;
-        temp_q[1] = i9 - qy;
-        temp_q[2] = i9 - qz;
+    const maxHW = Math.max(0.55, (cell - gap) * 0.5);
+    const hwX = Math.min(maxHW, Math.max(0.48, maxHW * (0.80 + 0.20 * h2 + 0.03 * rotMod)));
+    const hwZ = Math.min(maxHW, Math.max(0.48, maxHW * (0.80 + 0.20 * (1.0 - h2) - 0.03 * rotMod)));
 
-        d = Math.max(d, Math.min(temp_q[0], temp_q[1], temp_q[2]));
-        i *= scale;
+    let height = 2.6 + Math.pow(Math.max(h1, 0.0001), 0.85) * 5.6 + scaleBias * 1.4;
+    if (Math.abs(iz) <= 1.0 && (ix === -1.0 || ix === 0.0)) {
+        height = Math.max(height, 4.9);
     }
-    return d;
+    height = Math.max(1.8, height);
+    const midY = floorY - height * 0.5;
+    const bevel = 0.07;
+
+    // Main tower shaft
+    let dTower = sdRoundBox3JS(cx, py - midY, cz, hwX, height * 0.5, hwZ, bevel);
+
+    // Lower podium base
+    const podH = Math.min(1.05 + h2 * 0.35, height * 0.45);
+    const podHWX = Math.min(maxHW, hwX + 0.12);
+    const podHWZ = Math.min(maxHW, hwZ + 0.12);
+    const dPod = sdRoundBox3JS(cx, py - (floorY - podH * 0.5), cz, podHWX, podH * 0.5, podHWZ, bevel * 0.8);
+    dTower = Math.min(dTower, dPod);
+
+    // Stepped setback crown and spire on taller towers
+    if (height > 4.9) {
+        const crownH = 0.65 + h2 * 0.9;
+        const crownMidY = floorY - height - crownH * 0.5 + 0.04;
+        const dCrown = sdRoundBox3JS(cx, py - crownMidY, cz, hwX * 0.68, crownH * 0.5, hwZ * 0.68, bevel * 0.7);
+        dTower = Math.min(dTower, dCrown);
+        if (height > 6.5) {
+            const topH = 0.45 + h1 * 0.45;
+            const topMidY = floorY - height - crownH - topH * 0.5 + 0.06;
+            const dTop = sdRoundBox3JS(cx, py - topMidY, cz, hwX * 0.34, topH * 0.5, hwZ * 0.34, bevel * 0.5);
+            dTower = Math.min(dTower, dTop);
+        }
+    }
+
+    // Grounded open sky-lobby terrace with central core
+    if (height > 5.7) {
+        const notchY = floorY - height * 0.68;
+        const dNotch = sdBox3JS(cx, py - notchY, cz, hwX + 0.2, 0.22, hwZ + 0.2);
+        const dCore = sdRoundBox3JS(cx, py - notchY, cz, hwX * 0.42, 0.28, hwZ * 0.42, 0.04);
+        dTower = Math.min(Math.max(dTower, -(dNotch - 0.03)), dCore);
+    }
+
+    // Passable horizontal breezeway portal through taller towers
+    if (height > 4.35) {
+        const portalY = -1.35 + (h2 - 0.5) * 0.85;
+        const portalHalfH = 0.58 + 0.14 * h1;
+        const portalHalfW = Math.max(0.45, Math.min(hwX, hwZ) * 0.48);
+        const alongX = (Math.abs(ix + iz) % 2.0) < 0.5;
+        const dPortal = alongX
+            ? sdBox3JS(cx, py - portalY, cz, hwX + 0.6, portalHalfH, portalHalfW)
+            : sdBox3JS(cx, py - portalY, cz, portalHalfW, portalHalfH, hwZ + 0.6);
+        dTower = Math.max(dTower, -(dPortal - 0.05));
+    }
+
+    const dFloor = floorY - py;
+    return Math.min(dFloor, dTower);
 };
 
 
@@ -1211,15 +1264,21 @@ export const useAppStore = (): Omit<AppContextType, keyof ReturnType<typeof useD
         if (sessionId === '1') {
              const dist = getPlanet1Distance(proposedPos, currentUniforms, accumulatedTimeRef.current);
              if (dist < collisionThresholdRedRef.current) {
-                 newState = 'colliding';
-                 newProximity = 1.0;
-                 // Stop movement on collision
-                 cameraVelocityRef.current[0] = 0; cameraVelocityRef.current[1] = 0; cameraVelocityRef.current[2] = 0; 
-                 if (collisionStateRef.current !== 'colliding' && timestamp - collisionCooldownRef.current > 500) {
-                     collisionCooldownRef.current = timestamp;
-                     if (sound.enabled && audioContextRef.current && audioNodesRef.current) {
-                         audioGeneratorsRef.current.playCollisionSound();
+                 const currentDist = getPlanet1Distance(currentPos, currentUniforms, accumulatedTimeRef.current);
+                 // Allow backing away or gliding out of tight gaps if distance is increasing
+                 if (dist <= currentDist) {
+                     newState = 'colliding';
+                     newProximity = 1.0;
+                     cameraVelocityRef.current[0] = 0; cameraVelocityRef.current[1] = 0; cameraVelocityRef.current[2] = 0;
+                     if (collisionStateRef.current !== 'colliding' && timestamp - collisionCooldownRef.current > 500) {
+                         collisionCooldownRef.current = timestamp;
+                         if (sound.enabled && audioContextRef.current && audioNodesRef.current) {
+                             audioGeneratorsRef.current.playCollisionSound();
+                         }
                      }
+                 } else {
+                     newState = 'approaching';
+                     newProximity = 0.9;
                  }
              } else if (dist < collisionThresholdYellowRef.current) {
                  newState = 'approaching';
